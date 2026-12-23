@@ -12,9 +12,20 @@ How the winner was picked (the published judging order):
   4. Sounds like Santa himself, not a generic joke with his name on it.
   5. Clean, natural English; every word earns its place.
 
+Revision note: the first version's winner spent words on "this year"
+that did no comic work. Tightening it to "sorted by vibes, not names"
+makes the elves' mistake explicit in fewer words, so the socks /
+water-pistol swap lands faster and the closing twist ("he's winning
+Christmas") arrives sooner. Two fresh challengers were also added to
+the pool and scored on the same five points; neither displaces the
+tightened winner, which is itself a useful check that the edit, not
+novelty, is what improved the entry.
+
 Each candidate is scored by hand on those five points (0-5 each, in the
-order above). The program re-checks the hard gate constraints and writes
-the highest-scoring line, so the choice is reproducible rather than a
+order above). The program re-checks the hard gate constraints, rejects
+lines that fail basic craft checks (double spaces, no closing
+punctuation, no Santa voice, no actual excuse), and writes the
+highest-scoring line, so the choice is reproducible rather than a
 bare string with no reasoning behind it.
 """
 
@@ -24,10 +35,22 @@ import sys
 # (line, scores for criteria 1-5)
 CANDIDATES = [
     (
-        "Ho ho ho, sorry, kiddo — the elves sorted gifts by \"vibes\" this "
-        "year, so you got Dad's socks, he got your water pistol, and "
+        "Ho ho ho, sorry, kiddo — the elves sorted by \"vibes\", not "
+        "names, so you got Dad's socks, he got your water pistol, and "
         "frankly, he's winning Christmas.",
         (5, 5, 5, 5, 5),
+    ),
+    (
+        "Ho ho ho, sorry, kiddo — the elves labelled every gift "
+        "\"surprise\", so you got Dad's nose-hair trimmer, he got your "
+        "Nerf blaster, and frankly, he's winning Christmas.",
+        (5, 5, 5, 5, 4),
+    ),
+    (
+        "Ho ho ho, forgive me — the sack is sorted by weight, not "
+        "wishes, so Grandma got your skateboard and you got her "
+        "denture cream. She's already at the half-pipe.",
+        (5, 5, 4, 5, 4),
     ),
     (
         "Ho ho ho, forgive me — Mrs Claus wrapped everything in identical "
@@ -74,6 +97,8 @@ CANDIDATES = [
 ]
 
 MAX_CHARS = 200
+SANTA_MARKERS = ("ho ho ho", "santa", "mrs claus", "elves", "rudolph")
+EXCUSE_MARKERS = ("sorry", "forgive", "so you", "so enjoy", "so your")
 
 
 def weighted_score(scores):
@@ -82,29 +107,46 @@ def weighted_score(scores):
     return sum(score * weight for score, weight in zip(scores, weights))
 
 
-def choose():
-    valid = []
-    for line, scores in CANDIDATES:
-        # Hard gate: UTF-8 text, 1-200 characters, not only whitespace,
-        # and a single line as the brief asks for one funny line.
-        if not line.strip():
-            continue
-        if len(line) > MAX_CHARS:
-            continue
-        if "\n" in line:
-            continue
-        line.encode("utf-8")
-        valid.append((weighted_score(scores), line))
+def passes_gate(line):
+    """Hard gate plus craft checks a winning one-liner should pass."""
+    if not line.strip():
+        return False
+    if len(line) > MAX_CHARS:
+        return False
+    if "\n" in line or "  " in line:
+        return False
+    if line[-1] not in ".!?":
+        return False
+    lowered = line.lower()
+    if not any(marker in lowered for marker in SANTA_MARKERS):
+        return False
+    if not any(marker in lowered for marker in EXCUSE_MARKERS):
+        return False
+    line.encode("utf-8")
+    return True
+
+
+def ranked():
+    valid = [
+        (weighted_score(scores), line)
+        for line, scores in CANDIDATES
+        if passes_gate(line)
+    ]
     if not valid:
         raise SystemExit("no candidate passes the gate")
     # Highest score wins; on a tie the shorter text wins, matching the
     # competition's own size tie-break.
     valid.sort(key=lambda item: (-item[0], len(item[1].encode("utf-8"))))
-    return valid[0][1]
+    return valid
+
+
+def choose():
+    return ranked()[0][1]
 
 
 def main():
-    line = choose()
+    ranking = ranked()
+    line = ranking[0][1]
     out_dir = os.environ.get("OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, "entry.txt")
@@ -112,6 +154,7 @@ def main():
         handle.write(line + "\n")
     print(f"wrote {len(line)} characters to {out_path}")
     print(line)
+    print(f"winner score {ranking[0][0]}; runner-up score {ranking[1][0]}")
     return 0
 
 
